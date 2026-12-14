@@ -1,0 +1,22 @@
+# wellmanifest.registry/toon@1 projection=VERB_GRAPH_V1 schema=wellmanifest.poa/registry/v1
+entries[20]{id,uri,source_kind,effects}:
+  close,poa-process://close,poa-process,read
+  connect,poa-process://connect,poa-process,read
+  cool,poa-process://cool,poa-process,read
+  fasten,poa-process://fasten,poa-process,read
+  improve,poa-process://improve,poa-process,read
+  increase,poa-process://increase,poa-process,read
+  inspect,poa-process://inspect,poa-process,read
+  maintain,poa-process://maintain,poa-process,read
+  manufacture,poa-process://manufacture,poa-process,read
+  mount,poa-process://mount,poa-process,read
+  move,poa-process://move,poa-process,read
+  observe,poa-process://observe,poa-process,read
+  open,poa-process://open,poa-process,read
+  prevent,poa-process://prevent,poa-process,read
+  protect,poa-process://protect,poa-process,read
+  reduce,poa-process://reduce,poa-process,read
+  seal,poa-process://seal,poa-process,read
+  separate,poa-process://separate,poa-process,read
+  simplify,poa-process://simplify,poa-process,read
+  support,poa-process://support,poa-process,read

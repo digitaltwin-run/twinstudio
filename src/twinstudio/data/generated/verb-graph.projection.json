@@ -1,0 +1,254 @@
+{
+  "authority": "catalog_only_no_execution_grant",
+  "entries": [
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "close",
+      "name": "close",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://close"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "connect",
+      "name": "connect",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://connect"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "cool",
+      "name": "cool",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://cool"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "fasten",
+      "name": "fasten",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://fasten"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "improve",
+      "name": "improve",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://improve"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "increase",
+      "name": "increase",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://increase"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "inspect",
+      "name": "inspect",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://inspect"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "maintain",
+      "name": "maintain",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://maintain"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "manufacture",
+      "name": "manufacture",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://manufacture"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "mount",
+      "name": "mount",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://mount"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "move",
+      "name": "move",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://move"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "observe",
+      "name": "observe",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://observe"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "open",
+      "name": "open",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://open"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "prevent",
+      "name": "prevent",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://prevent"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "protect",
+      "name": "protect",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://protect"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "reduce",
+      "name": "reduce",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://reduce"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "seal",
+      "name": "seal",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://seal"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "separate",
+      "name": "separate",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://separate"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "simplify",
+      "name": "simplify",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://simplify"
+    },
+    {
+      "content_sha256": "sha256:8a22be6cc73fd4fce843d2a552671ceb32d25b2342cc38089d074a92397dad37",
+      "effects": [
+        "read"
+      ],
+      "id": "support",
+      "name": "support",
+      "source_id": "VERB_GRAPH",
+      "source_kind": "poa-process",
+      "source_path": "src/twinstudio/data/evolution_catalog.yaml",
+      "uri": "poa-process://support"
+    }
+  ],
+  "entry_count": 20,
+  "generated_by": "wellmanifest-registry/0.1.0",
+  "grants_execution_authority": false,
+  "projection_id": "VERB_GRAPH_V1",
+  "schema": "wellmanifest.registry/projection/v1",
+  "source_dsl": "src/twinstudio/data/evolution-catalog.registry.policy",
+  "spec_sha256": "sha256:c040f1ac3bbb7cc4900d87b65951e48e7271a13eb671922be639f942bc7be0c8",
+  "target_schema": "wellmanifest.poa/registry/v1",
+  "ttl": null
+}
