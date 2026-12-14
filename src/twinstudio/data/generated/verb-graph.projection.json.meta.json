@@ -1,0 +1,23 @@
+{
+  "artifactSha256": "sha256:82752a72b4652220ac51c75a4e16e61a4bbb7df59cc483552c4e2fbc2bcaf2f1",
+  "entryCount": 20,
+  "extraArtifacts": [
+    {
+      "artifactSha256": "sha256:241f6aaf175d4e034df7676fd60f1b3c3217328cdc5766c6644eb853ff543b31",
+      "format": "toon@1",
+      "path": "src/twinstudio/data/generated/verb-graph.toon"
+    }
+  ],
+  "generator": {
+    "name": "wellmanifest-registry",
+    "version": "0.1.0"
+  },
+  "projectionId": "VERB_GRAPH_V1",
+  "schema": "wellmanifest.registry/sidecar/v1",
+  "semanticSha256": "sha256:25ac50e15fd643fa049084cdb4bba077d50e54f3dcc9a013a55bcb62632b00f3",
+  "source": "src/twinstudio/data/evolution-catalog.registry.policy",
+  "specSha256": "sha256:c040f1ac3bbb7cc4900d87b65951e48e7271a13eb671922be639f942bc7be0c8",
+  "target": "src/twinstudio/data/generated/verb-graph.projection.json",
+  "targetFormat": "repo-json@1",
+  "targetSchema": "wellmanifest.poa/registry/v1"
+}
