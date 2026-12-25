@@ -207,6 +207,11 @@ class ProjectEvolutionEngine:
                 started_at=snapshot.updated_at,
                 completed_at=snapshot.updated_at,
             )
+            if phase not in _PHASES_OUTSIDE_THE_ENGINE
+            else EvolutionStageRecord(
+                phase=phase,
+                diagnostics=["The engine only proposes candidates; this phase needs work and evidence outside the run."],
+            )
             for phase in _program_phases(spec)
         ]
         run = EvolutionRun(
@@ -1163,6 +1168,18 @@ def diagnostics_for_program(snapshot: ProjectSnapshot, document: TwinDslDocument
         )
     )
     return diagnostics
+
+
+# The engine searches for ideas. It builds, tests and learns nothing, so it must not report these phases as done.
+_PHASES_OUTSIDE_THE_ENGINE = frozenset(
+    {
+        EvolutionPhase.PROTOTYPE,
+        EvolutionPhase.EXPERIMENT,
+        EvolutionPhase.REALIZATION,
+        EvolutionPhase.VERIFICATION,
+        EvolutionPhase.LEARNING,
+    }
+)
 
 
 def _program_phases(spec: EvolutionProgramSpec) -> list[EvolutionPhase]:
