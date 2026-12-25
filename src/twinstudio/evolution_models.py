@@ -420,6 +420,13 @@ class EvolutionCandidate(StrictModel):
     status: CandidateStatus = CandidateStatus.PROPOSED
     source: Literal["local", "litellm", "human", "dsl"] = "local"
 
+    @model_validator(mode="after")
+    def require_evidence_for_facts(self) -> EvolutionCandidate:
+        claims_fact = self.status in {CandidateStatus.REALIZED, CandidateStatus.VERIFIED}
+        if claims_fact and not any(uri.strip() for item in self.evaluations for uri in item.evidence_uris):
+            raise ValueError("a realized or verified candidate requires evidence_uris in its evaluations")
+        return self
+
 
 class EvolutionStageRecord(StrictModel):
     phase: EvolutionPhase

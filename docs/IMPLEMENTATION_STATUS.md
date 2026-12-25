@@ -17,6 +17,7 @@ Legend: **Implemented**, **Working scaffold**, **Roadmap**.
 | BrainSwarming-style idea lineage | Implemented | Candidate ancestry, mutations, crossovers and graph exports are recorded |
 | Adjacent-possible exploration | Implemented | Controlled association expansion; proposals remain hypotheses |
 | Evolution population and selection | Implemented | Seeded deterministic population, generations, scoring weights and shortlist |
+| As-is versus proposed variant | Implemented | Runs name the source project and revision; candidates read `NOT_IMPLEMENTED` until evidence is attached, and unbuilt phases stay `not_started` |
 | Evolution experiment planning | Implemented | Verification tasks and candidate-specific validation recommendations |
 | TwinScript 1.0 text DSL | Implemented | Line-oriented parser with diagnostics and line continuation |
 | Canonical YAML/JSON DSL | Implemented | All forms validate as one `TwinDslDocument` model |

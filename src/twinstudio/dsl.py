@@ -35,10 +35,12 @@ from twinstudio.evolution_models import (
     DslExecutionRecord,
     DslSeverity,
     EvaluationDimension,
+    EvolutionCandidate,
     EvolutionGateSpec,
     EvolutionMethod,
     EvolutionOperatorSpec,
     EvolutionPhase,
+    EvolutionRun,
     LifecycleBlueprint,
     MutationOperatorKind,
     RealizationMode,
@@ -247,7 +249,7 @@ def write_evolution_artifacts(
     with paths["candidates.csv"].open("w", encoding="utf-8", newline="") as stream:
         writer = csv.DictWriter(
             stream,
-            fieldnames=["candidate_id", "generation", "status", "overall_score", "title", "operators", "lenses"],
+            fieldnames=["candidate_id", "generation", "status", "result", "overall_score", "title", "operators", "lenses"],
         )
         writer.writeheader()
         for candidate in run.candidates:
@@ -256,6 +258,7 @@ def write_evolution_artifacts(
                     "candidate_id": candidate.candidate_id,
                     "generation": candidate.generation,
                     "status": candidate.status,
+                    "result": candidate_result(candidate),
                     "overall_score": candidate.overall_score,
                     "title": candidate.title,
                     "operators": ",".join(_enum_value(item.operator) for item in candidate.operators),
@@ -970,6 +973,19 @@ def _diagnostics_from_exception(exc: Exception) -> list[DslDiagnostic]:
     return [DslDiagnostic(severity=DslSeverity.BLOCKING, code="dsl.invalid", message=str(exc))]
 
 
+def candidate_result(candidate: EvolutionCandidate) -> str:
+    """Say what is known about a candidate. A score or a shortlist place is never a pass."""
+    return {
+        "verified": "VERIFIED",
+        "realized": "REALIZED_NOT_VERIFIED",
+        "rejected": "REJECTED",
+    }.get(_enum_value(candidate.status), "NOT_IMPLEMENTED")
+
+
+def _open_phases(run: EvolutionRun) -> list[str]:
+    return [_enum_value(item.phase) for item in run.stages if _enum_value(item.status) == "not_started"]
+
+
 def _evolution_report(run, blueprint: LifecycleBlueprint) -> str:
     lines = [
         f"# TwinStudio evolution report — {run.program.metadata.name}",
@@ -984,6 +1000,12 @@ def _evolution_report(run, blueprint: LifecycleBlueprint) -> str:
         f"- Candidates: {len(run.candidates)}",
         f"- Shortlisted: {len(run.selected_candidate_ids)}",
         "",
+        "## As-is and proposed state",
+        "",
+        f"- As-is (source): `{run.project_id}` at revision `{run.base_revision}`",
+        "- Proposed: every candidate below is a hypothesis, unless its result says otherwise",
+        f"- Phases not started: {', '.join(_open_phases(run)) or 'none'}",
+        "",
         "## Shortlisted candidates",
         "",
     ]
@@ -996,7 +1018,8 @@ def _evolution_report(run, blueprint: LifecycleBlueprint) -> str:
                 "",
                 candidate.summary,
                 "",
-                f"- Score: **{candidate.overall_score:.3f}**",
+                f"- Result: `{candidate_result(candidate)}`",
+                f"- Score: **{candidate.overall_score:.3f}** (a ranking, not a test result)",
                 f"- Operators: {', '.join(_enum_value(item.operator) for item in candidate.operators)}",
                 f"- Lenses/dimensions: {', '.join(candidate.lens_ids) or 'none'}",
                 f"- Constraint findings: {', '.join(candidate.constraint_violations) or 'none recorded'}",
