@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- CAD regeneration runs in a separate process without the secrets of the API and with a time limit
+  (`TWINSTUDIO_CAD_TIMEOUT_SECONDS`, 300 seconds by default). A crash of the CAD kernel no longer stops the API.
+
 ## 0.5.0 — 2026-08-12
 
 - Renamed the product and Python package to TwinStudio while retaining a temporary compatibility namespace and `lps` command alias.
