@@ -72,4 +72,10 @@ GenerationRequested
 → lifecycle gate transition
 ```
 
+The API starts every CAD regeneration in a separate process (`twinstudio.cad_worker`), at most two at a
+time. That process receives the project snapshot, but no keys, passwords or database address. The API
+stops it after `TWINSTUDIO_CAD_TIMEOUT_SECONDS`, checks the paths and digests of the returned files, and
+only then stores `GenerationCompleted`. This separates failures and secrets; it is not a sandbox: the
+process runs as the same operating-system user and can use the network.
+
 MQTT is an integration transport, not the source of truth. The database event stream remains authoritative.

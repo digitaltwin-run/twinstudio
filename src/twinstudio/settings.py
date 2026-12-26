@@ -71,6 +71,7 @@ class Settings:
     mqtt_topic_prefix: str = _env("MQTT_TOPIC_PREFIX", default="twinstudio/v1").strip("/")
 
     cad_regeneration_enabled: bool = _bool("TWINSTUDIO_CAD_REGEN_ENABLED", True)
+    cad_timeout_seconds: float = float(_env("TWINSTUDIO_CAD_TIMEOUT_SECONDS", default="300"))
 
     litellm_model: str = _env("LITELLM_MODEL").strip()
     litellm_api_base: str = _env("LITELLM_API_BASE").strip()

@@ -11,7 +11,9 @@ CHECK
 2. Sprawdź, czy katalog `TWINSTUDIO_DATA_DIR/cad-jobs` jest zapisywalny.
 3. Odczytaj `DETAILS.exception_type` i komunikat walidacji geometrii. Niektóre kombinacje wymiarów
    (np. wysokość podstawy większa od wysokości całkowitej) nie tworzą poprawnej bryły.
-4. Sprawdź, czy środowisko aplikacji zawiera pakiet `housing-studio` i biblioteki systemowe CadQuery.
+4. Obliczenia CAD działają w osobnym procesie (`twinstudio.cad_worker`). `TimeoutError` oznacza przekroczenie
+   `TWINSTUDIO_CAD_TIMEOUT_SECONDS`, a `CadProcessExit` awarię tego procesu; komunikat podaje kod i koniec stderr.
+5. Sprawdź, czy środowisko aplikacji zawiera pakiet `housing-studio` i biblioteki systemowe CadQuery.
 
 REPAIR
 1. Popraw niezgodne parametry albo cofnij zmianę w historii.

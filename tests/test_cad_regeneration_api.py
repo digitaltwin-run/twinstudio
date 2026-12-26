@@ -12,13 +12,14 @@ def test_apply_and_undo_regenerate_visible_artifacts_in_isolated_process(tmp_pat
 import hashlib
 import json
 import os
+import sys
 import time
 from pathlib import Path
 from fastapi.testclient import TestClient
 from twinstudio.api import app
 
 def wait_for_generation(client, job_id):
-    deadline = time.monotonic() + 20
+    deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         events = client.get('/api/v1/projects/demo-rpi5/events').json()
         match = next((
@@ -30,7 +31,7 @@ def wait_for_generation(client, job_id):
             assert match['event_type'] == 'GenerationCompleted', match
             assert match['data']['status'] == 'completed', match
             return match
-        time.sleep(0.1)
+        time.sleep(0.25)
     raise AssertionError(f'CAD generation {job_id} did not complete')
 
 with TestClient(app) as client:
@@ -242,9 +243,11 @@ with TestClient(app) as client:
     assert restored_lid_dimensions['total_height_mm'] == 40
     assert restored_lid_dimensions['auxiliary_boss_top_z_mm'] == 14
 
-    logs = client.get('/api/v1/projects/demo-rpi5/logs.dsl?limit=100').text
+    logs = client.get('/api/v1/projects/demo-rpi5/logs.dsl?limit=500').text
     assert 'CODE "CAD_REGENERATION_QUEUED"' in logs
     assert 'CODE "CAD_REGENERATION_COMPLETED"' in logs
+    # The CAD kernel runs only in the child process.
+    assert not {'cadquery', 'OCP'} & set(sys.modules)
 """
     env = os.environ.copy()
     env.update(
@@ -264,6 +267,6 @@ with TestClient(app) as client:
         env=env,
         text=True,
         capture_output=True,
-        timeout=100,
+        timeout=300,
     )
     assert completed.returncode == 0, completed.stdout + completed.stderr

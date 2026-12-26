@@ -35,9 +35,9 @@ from twinstudio.bus import CommandBus, CommandRejected, QueryService
 from twinstudio.cad_regeneration import (
     CadChangeInvalid,
     dimension_overrides_for_change,
-    generate_project_preview,
     validate_parameter_change,
 )
+from twinstudio.cad_worker import CadWorkerError, generate_project_preview_isolated
 from twinstudio.change_planner import ChangePlanner, LlmInvalidResponse
 from twinstudio.domain import (
     Annotation,
@@ -192,10 +192,15 @@ mcp_gateway = McpGateway(
     ERROR_ROOT,
 )
 _cad_tasks: set[asyncio.Task[Any]] = set()
+# Each CAD process loads the whole CAD kernel, so only a few may run at the same time.
+CAD_PROCESS_LIMIT = 2
+_cad_slots = asyncio.Semaphore(CAD_PROCESS_LIMIT)
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    global _cad_slots
+    _cad_slots = asyncio.Semaphore(CAD_PROCESS_LIMIT)  # belongs to the event loop of this run
     example = EXAMPLES_ROOT / "rpi5-camera3" / "project.json"
     if example.exists() and store.current_version("demo-rpi5") == 0:
         seed_from_file(store, publisher, example)
@@ -591,14 +596,15 @@ async def _complete_cad_regeneration(
     dimension_overrides: dict[str, float],
 ) -> None:
     try:
-        result = await asyncio.to_thread(
-            generate_project_preview,
-            snapshot,
-            settings.data_dir,
-            job_id,
-            prompt=prompt,
-            dimension_overrides=dimension_overrides,
-        )
+        async with _cad_slots:
+            result = await generate_project_preview_isolated(
+                snapshot,
+                settings.data_dir,
+                job_id,
+                prompt=prompt,
+                dimension_overrides=dimension_overrides,
+                timeout_seconds=settings.cad_timeout_seconds,
+            )
         latest = _latest_cad_job(project_id)
         context = _cad_job_context(project_id, job_id)
         if latest != job_id:
@@ -661,7 +667,12 @@ async def _complete_cad_regeneration(
             project_id=project_id,
             retryable=True,
             ui_context=ui_contexts.get(project_id),
-            details={"job_id": job_id, "exception_type": type(exc).__name__},
+            details={
+                "job_id": job_id,
+                "exception_type": (
+                    exc.exception_type if isinstance(exc, CadWorkerError) else type(exc).__name__
+                ),
+            },
         )
         emit_problem(problem)
         try:
