@@ -20,9 +20,9 @@ jobs:
         run: |
           git init "$RUNNER_TEMP/wellmanifest-dsl"
           git -C "$RUNNER_TEMP/wellmanifest-dsl" remote add origin https://github.com/wellmanifest/dsl.git
-          git -C "$RUNNER_TEMP/wellmanifest-dsl" fetch --depth=1 origin 550e5f441c709e15f2679c1af151352d1eba2f1e
+          git -C "$RUNNER_TEMP/wellmanifest-dsl" fetch --depth=1 origin c9b44856168e80a0738342d0551c0f2ff64012c2
           git -C "$RUNNER_TEMP/wellmanifest-dsl" checkout --detach FETCH_HEAD
-          test "$(git -C "$RUNNER_TEMP/wellmanifest-dsl" rev-parse HEAD)" = 550e5f441c709e15f2679c1af151352d1eba2f1e
+          test "$(git -C "$RUNNER_TEMP/wellmanifest-dsl" rev-parse HEAD)" = c9b44856168e80a0738342d0551c0f2ff64012c2
       - name: Validate NL/DSL boundary against Wellmanifest
         run: PYTHONPATH=src WELLMANIFEST_DSL_ROOT="$RUNNER_TEMP/wellmanifest-dsl" python scripts/verify_dsl_conformance.py
       - name: Validate portable EDA history hash chain
