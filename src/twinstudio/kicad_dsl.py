@@ -1493,8 +1493,6 @@ def eda_llm_status(settings: Any) -> dict[str, Any]:
         from subllm import resolve
 
         route = resolve(settings.subllm_application, settings.subllm_function)
-        if route.transport != "openai-compatible":
-            raise KicadDslError(f"unsupported SubLLM transport: {route.transport}")
         return {
             "enabled": True,
             "available": True,
@@ -1700,6 +1698,62 @@ def nl_to_dsl(
             "sygnał na inny pin GPIO), a trasowanie wykona się samo i przejdzie "
             "przez DRC; albo poprowadź ścieżkę ręcznie w KiCad."
         )
+    schema = EdaChangeDocument.model_json_schema()
+    system = (
+        "Compile the request to the supplied strict EDA change DSL. Return one JSON object only. "
+        "Use only listed component UUID/reference pairs and allow-listed operations. "
+        "Never emit code and never change unselected components. "
+        "For assign_pad_net, use only listed pads and nets unless create_if_missing is explicitly "
+        "required by the request. "
+        "Copy source identity exactly from the input."
+    )
+    messages = [
+        {"role": "system", "content": system},
+        {
+            "role": "user",
+            "content": json.dumps(
+                {
+                    "prompt": prompt,
+                    "document": document.model_dump(mode="json"),
+                    "project_context": context_sources or [],
+                    "output_schema": schema,
+                },
+                ensure_ascii=False,
+            ),
+        },
+    ]
+
+    if getattr(settings, "subllm_enabled", False):
+        try:
+            import subllm as subllm_mod
+
+            complete_fn = getattr(subllm_mod, "complete", None)
+        except Exception as exc:
+            return local_nl_to_dsl(prompt, document), f"local-fallback:subllm:{type(exc).__name__}"
+        if callable(complete_fn):
+            route_mode = "subllm"
+            try:
+                response = complete_fn(
+                    settings.subllm_application,
+                    settings.subllm_function,
+                    messages,
+                )
+            except Exception as exc:
+                if diagnostics is not None:
+                    diagnostics.update({
+                        "stage": "request", "route": route_mode, "error": str(exc)[:2000],
+                    })
+                candidate = local_nl_to_dsl(prompt, document)
+                return candidate, f"local-fallback:{route_mode}:{type(exc).__name__}"
+            provider = getattr(response, "provider", "")
+            model = getattr(response, "model", "")
+            if provider or model:
+                route_mode = f"subllm:{provider}/{model}"
+            content = getattr(response, "content", "")
+            return _parse_and_finalize_llm_response(
+                content, prompt, document, route_mode, diagnostics
+            )
+
     try:
         resolved = eda_litellm_route(settings)
     except Exception as exc:
@@ -1710,35 +1764,9 @@ def nl_to_dsl(
     try:
         from litellm import completion
 
-        schema = EdaChangeDocument.model_json_schema()
-        system = (
-            "Compile the request to the supplied strict EDA change DSL. Return one JSON object only. "
-            "Use only listed component UUID/reference pairs and allow-listed operations. "
-            "Never emit code and never change unselected components. "
-            "For assign_pad_net, use only listed pads and nets unless create_if_missing is explicitly "
-            "required by the request. "
-            "Copy source identity exactly from the input."
-        )
         kwargs: dict[str, Any] = {
             **route_kwargs,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": system,
-                },
-                {
-                    "role": "user",
-                    "content": json.dumps(
-                        {
-                            "prompt": prompt,
-                            "document": document.model_dump(mode="json"),
-                            "project_context": context_sources or [],
-                            "output_schema": schema,
-                        },
-                        ensure_ascii=False,
-                    ),
-                },
-            ],
+            "messages": messages,
         }
         if supports_response_schema:
             kwargs["response_format"] = {
@@ -1756,6 +1784,18 @@ def nl_to_dsl(
     content = response.choices[0].message.content
     if isinstance(content, list):
         content = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in content)
+    return _parse_and_finalize_llm_response(
+        content, prompt, document, route_mode, diagnostics
+    )
+
+
+def _parse_and_finalize_llm_response(
+    content: Any,
+    prompt: str,
+    document: EdaDocument,
+    route_mode: str,
+    diagnostics: dict[str, Any] | None,
+) -> tuple[EdaChangeDocument, str]:
     try:
         candidate = EdaChangeDocument.model_validate_json(str(content))
     except Exception as exc:
