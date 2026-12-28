@@ -21,7 +21,7 @@ from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field
 
 from .artifact_source import content_addressed_document, resolve_artifact_source, sha256_text
-from .kicad_dsl import eda_litellm_route
+from .kicad_dsl import eda_litellm_route, subllm_complete_text
 
 
 class ScadDslError(ValueError):
@@ -211,35 +211,55 @@ def _local_scad_plan(prompt: str, document: ScadDocument) -> ScadChangeDocument:
 
 
 def nl_to_scad_dsl(prompt: str, document: ScadDocument, settings: Any) -> tuple[ScadChangeDocument, str]:
-    try:
-        route = eda_litellm_route(settings)
-    except Exception:
-        route = None
-    if route is None:
-        return _local_scad_plan(prompt, document), "local"
-    route_kwargs, route_mode, supports_schema = route
-    try:
-        from litellm import completion
-        schema = ScadChangeDocument.model_json_schema()
-        kwargs: dict[str, Any] = {
-            **route_kwargs,
-            "messages": [
-                {"role": "system", "content": "Return one JSON SCAD parameter change only. Select exactly one listed top-level numeric variable. Never return OpenSCAD code, expressions, imports or modules."},
-                {"role": "user", "content": json.dumps({"prompt": prompt, "document": document.model_dump(mode="json"), "output_schema": schema}, ensure_ascii=False)},
-            ],
-        }
-        if supports_schema:
-            kwargs["response_format"] = {"type": "json_schema", "json_schema": {"name": "scad_change", "strict": True, "schema": schema}}
-        response = completion(**kwargs)
-        content = response.choices[0].message.content
-        if isinstance(content, list):
-            content = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in content)
-        candidate = ScadChangeDocument.model_validate_json(str(content))
-    except Exception as exc:
+    schema = ScadChangeDocument.model_json_schema()
+    messages = [
+        {"role": "system", "content": "Return one JSON SCAD parameter change only. Select exactly one listed top-level numeric variable. Never return OpenSCAD code, expressions, imports or modules."},
+        {"role": "user", "content": json.dumps({"prompt": prompt, "document": document.model_dump(mode="json"), "output_schema": schema}, ensure_ascii=False)},
+    ]
+    subllm_result: tuple[str, str] | None = None
+    if getattr(settings, "subllm_enabled", False):
         try:
-            return _local_scad_plan(prompt, document), f"local-fallback:{route_mode}:{type(exc).__name__}"
-        except ScadDslError:
-            raise ScadDslError("LLM response does not conform to the strict SCAD change schema") from exc
+            subllm_result = subllm_complete_text(settings, None, messages, timeout_seconds=30.0)
+        except Exception as exc:
+            try:
+                return _local_scad_plan(prompt, document), f"local-fallback:subllm:{type(exc).__name__}"
+            except ScadDslError:
+                raise ScadDslError("LLM response does not conform to the strict SCAD change schema") from exc
+    if subllm_result is not None:
+        raw_content, route_mode = subllm_result
+        try:
+            candidate = ScadChangeDocument.model_validate_json(raw_content)
+        except Exception as exc:
+            try:
+                return _local_scad_plan(prompt, document), f"local-fallback:{route_mode}:{type(exc).__name__}"
+            except ScadDslError:
+                raise ScadDslError("LLM response does not conform to the strict SCAD change schema") from exc
+    else:
+        try:
+            route = eda_litellm_route(settings)
+        except Exception:
+            route = None
+        if route is None:
+            return _local_scad_plan(prompt, document), "local"
+        route_kwargs, route_mode, supports_schema = route
+        try:
+            from litellm import completion
+            kwargs: dict[str, Any] = {
+                **route_kwargs,
+                "messages": messages,
+            }
+            if supports_schema:
+                kwargs["response_format"] = {"type": "json_schema", "json_schema": {"name": "scad_change", "strict": True, "schema": schema}}
+            response = completion(**kwargs)
+            content = response.choices[0].message.content
+            if isinstance(content, list):
+                content = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in content)
+            candidate = ScadChangeDocument.model_validate_json(str(content))
+        except Exception as exc:
+            try:
+                return _local_scad_plan(prompt, document), f"local-fallback:{route_mode}:{type(exc).__name__}"
+            except ScadDslError:
+                raise ScadDslError("LLM response does not conform to the strict SCAD change schema") from exc
     allowed = {item.target for item in document.variables}
     if candidate.source != document.source or len(candidate.operations) != 1 or candidate.operations[0].target not in allowed:
         raise ScadDslError("LLM selected an invalid SCAD source or variable")

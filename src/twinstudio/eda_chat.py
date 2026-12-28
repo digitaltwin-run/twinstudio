@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from twinstudio.kicad_dsl import DslModel, eda_litellm_route
+from twinstudio.kicad_dsl import DslModel, eda_litellm_route, subllm_complete_text
 
 logger = logging.getLogger(__name__)
 
@@ -201,6 +201,61 @@ def respond_to_eda_chat(
 ) -> EdaChatResponse:
     """Explain measured facts without turning chat into a mutation channel."""
     fallback = _local_response(deterministic_context)
+    schema = EdaChatResponse.model_json_schema()
+    prompt_messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are a read-only PCB/schematic design review assistant. The deterministic_context "
+                "is measured evidence and must override guesses. Reply in the user's language as exactly "
+                "one JSON object matching output_schema. Separate facts from suggestions. When the user "
+                "has not said what must remain fixed, ask a bounded question with explicit choices. Never "
+                "claim an edit, approval, promotion, ERC, DRC or parity check that is absent from context. "
+                "A proposed mutation must require the candidate flow."
+            ),
+        },
+        {
+            "role": "user",
+            "content": json.dumps(
+                {
+                    "deterministic_context": deterministic_context,
+                    "conversation": [item.model_dump(mode="json") for item in messages[-30:]],
+                    "output_schema": schema,
+                },
+                ensure_ascii=False,
+            ),
+        },
+    ]
+    if getattr(settings, "subllm_enabled", False):
+        chat_function = getattr(settings, "subllm_chat_function", "eda-conflict-chat")
+        fallback_function = getattr(settings, "subllm_function", "eda-nl2dsl")
+        functions = list(dict.fromkeys((chat_function, fallback_function)))
+        subllm_failures: list[Exception] = []
+        for function in functions:
+            try:
+                subllm_result = subllm_complete_text(
+                    settings,
+                    function,
+                    prompt_messages,
+                    timeout_seconds=90.0,
+                    mode_prefix=f"subllm:{function}",
+                )
+            except Exception as exc:
+                subllm_failures.append(exc)
+                logger.warning("EDA chat subllm.complete route %s rejected: %s", function, exc)
+                continue
+            if subllm_result is None:
+                break
+            content, mode = subllm_result
+            try:
+                parsed = _parse_response(content)
+                return parsed.model_copy(update={"mode": mode, "requires_human_review": True})
+            except Exception as exc:
+                subllm_failures.append(exc)
+                logger.warning("EDA chat subllm.complete response %s rejected: %s", mode, exc)
+        if subllm_failures:
+            last = subllm_failures[-1]
+            return fallback.model_copy(update={"mode": f"local-fallback:{type(last).__name__}"})
     try:
         routes = _routes(settings)
     except Exception as exc:
@@ -208,7 +263,6 @@ def respond_to_eda_chat(
         return fallback.model_copy(update={"mode": f"local-fallback:{type(exc).__name__}"})
     if not routes:
         return fallback
-    schema = EdaChatResponse.model_json_schema()
     failures: list[Exception] = []
     for route_kwargs, mode, supports_response_schema in routes:
         try:
@@ -219,30 +273,7 @@ def respond_to_eda_chat(
                 "timeout": 90,
                 "num_retries": 0,
                 "max_tokens": 2_400,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": (
-                            "You are a read-only PCB/schematic design review assistant. The deterministic_context "
-                            "is measured evidence and must override guesses. Reply in the user's language as exactly "
-                            "one JSON object matching output_schema. Separate facts from suggestions. When the user "
-                            "has not said what must remain fixed, ask a bounded question with explicit choices. Never "
-                            "claim an edit, approval, promotion, ERC, DRC or parity check that is absent from context. "
-                            "A proposed mutation must require the candidate flow."
-                        ),
-                    },
-                    {
-                        "role": "user",
-                        "content": json.dumps(
-                            {
-                                "deterministic_context": deterministic_context,
-                                "conversation": [item.model_dump(mode="json") for item in messages[-30:]],
-                                "output_schema": schema,
-                            },
-                            ensure_ascii=False,
-                        ),
-                    },
-                ],
+                "messages": prompt_messages,
             }
             if supports_response_schema:
                 kwargs["response_format"] = {
