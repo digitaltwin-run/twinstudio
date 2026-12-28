@@ -18,7 +18,7 @@ from xml.etree import ElementTree
 from pydantic import BaseModel, ConfigDict, Field
 
 from .artifact_source import content_addressed_document, resolve_artifact_source, sha256_text
-from .kicad_dsl import eda_litellm_route
+from .kicad_dsl import eda_litellm_route, subllm_complete_text
 
 
 class SvgDslError(ValueError):
@@ -196,24 +196,30 @@ def analyze_svg_with_llm(source: str, path: str, settings: Any, *, use_llm: bool
     if not use_llm:
         return analysis
     try:
-        route = eda_litellm_route(settings)
-        if route is None:
-            return analysis.model_copy(update={"vision": {"status": "unavailable", "reason": "SubLLM is not configured"}})
-        route_kwargs, route_mode, supports_schema = route
         document = inspect_svg(source, path)
         image = _svg_image_data_url(source)
         schema = {"type": "object", "additionalProperties": False, "properties": {"findings": {"type": "array", "maxItems": 20, "items": SvgFinding.model_json_schema()}}, "required": ["findings"]}
         content: list[dict[str, Any]] = [{"type": "text", "text": json.dumps({"task": "Inspect this SVG drawing. Return visual defects only. Do not propose XML or mutations; every finding must reference at most one supplied target.", "document": document.model_dump(mode="json"), "output_schema": schema}, ensure_ascii=False)}]
         if image:
             content.append({"type": "image_url", "image_url": {"url": image}})
-        from litellm import completion
-        kwargs: dict[str, Any] = {**route_kwargs, "messages": [{"role": "system", "content": "Return JSON only. Never invent element targets."}, {"role": "user", "content": content}]}
-        if supports_schema:
-            kwargs["response_format"] = {"type": "json_schema", "json_schema": {"name": "svg_visual_review", "strict": True, "schema": schema}}
-        response = completion(**kwargs)
-        raw = response.choices[0].message.content
-        if isinstance(raw, list):
-            raw = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in raw)
+        messages = [{"role": "system", "content": "Return JSON only. Never invent element targets."}, {"role": "user", "content": content}]
+        subllm_result = subllm_complete_text(settings, None, messages, timeout_seconds=30.0)
+        if subllm_result is not None:
+            raw, route_mode = subllm_result
+        else:
+            route = eda_litellm_route(settings)
+            if route is None:
+                return analysis.model_copy(update={"vision": {"status": "unavailable", "reason": "SubLLM is not configured"}})
+            route_kwargs, route_mode, supports_schema = route
+            from litellm import completion
+            kwargs: dict[str, Any] = {**route_kwargs, "messages": messages}
+            if supports_schema:
+                kwargs["response_format"] = {"type": "json_schema", "json_schema": {"name": "svg_visual_review", "strict": True, "schema": schema}}
+            response = completion(**kwargs)
+            raw_content = response.choices[0].message.content
+            if isinstance(raw_content, list):
+                raw_content = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in raw_content)
+            raw = str(raw_content)
         parsed = json.loads(str(raw))
         findings = [SvgFinding.model_validate(item) for item in parsed.get("findings", [])]
         allowed = {item.target for item in document.elements}
@@ -288,37 +294,57 @@ def _local_svg_plan(prompt: str, document: SvgDocument) -> SvgChangeDocument:
 
 
 def nl_to_svg_dsl(prompt: str, document: SvgDocument, settings: Any) -> tuple[SvgChangeDocument, str]:
-    try:
-        # SVG uses the same centrally configured SubLLM route as KiCad.  The
-        # output schema, not a separate model alias, determines the dialect.
-        route = eda_litellm_route(settings)
-    except Exception:
-        route = None
-    if route is None:
-        return _local_svg_plan(prompt, document), "local"
-    route_kwargs, route_mode, supports_schema = route
-    try:
-        from litellm import completion
-        schema = SvgChangeDocument.model_json_schema()
-        kwargs: dict[str, Any] = {
-            **route_kwargs,
-            "messages": [
-                {"role": "system", "content": "Return one JSON SVG change only. Use exactly one listed target and one allow-listed operation. Never return XML or code."},
-                {"role": "user", "content": json.dumps({"prompt": prompt, "document": document.model_dump(mode="json"), "output_schema": schema}, ensure_ascii=False)},
-            ],
-        }
-        if supports_schema:
-            kwargs["response_format"] = {"type": "json_schema", "json_schema": {"name": "svg_change", "strict": True, "schema": schema}}
-        response = completion(**kwargs)
-        content = response.choices[0].message.content
-        if isinstance(content, list):
-            content = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in content)
-        candidate = SvgChangeDocument.model_validate_json(str(content))
-    except Exception as exc:
+    schema = SvgChangeDocument.model_json_schema()
+    messages = [
+        {"role": "system", "content": "Return one JSON SVG change only. Use exactly one listed target and one allow-listed operation. Never return XML or code."},
+        {"role": "user", "content": json.dumps({"prompt": prompt, "document": document.model_dump(mode="json"), "output_schema": schema}, ensure_ascii=False)},
+    ]
+    subllm_result: tuple[str, str] | None = None
+    if getattr(settings, "subllm_enabled", False):
         try:
-            return _local_svg_plan(prompt, document), f"local-fallback:{route_mode}:{type(exc).__name__}"
-        except SvgDslError:
-            raise SvgDslError("LLM response does not conform to the strict SVG change schema") from exc
+            subllm_result = subllm_complete_text(settings, None, messages, timeout_seconds=30.0)
+        except Exception as exc:
+            try:
+                return _local_svg_plan(prompt, document), f"local-fallback:subllm:{type(exc).__name__}"
+            except SvgDslError:
+                raise SvgDslError("LLM response does not conform to the strict SVG change schema") from exc
+    if subllm_result is not None:
+        raw_content, route_mode = subllm_result
+        try:
+            candidate = SvgChangeDocument.model_validate_json(raw_content)
+        except Exception as exc:
+            try:
+                return _local_svg_plan(prompt, document), f"local-fallback:{route_mode}:{type(exc).__name__}"
+            except SvgDslError:
+                raise SvgDslError("LLM response does not conform to the strict SVG change schema") from exc
+    else:
+        try:
+            # SVG uses the same centrally configured SubLLM route as KiCad.  The
+            # output schema, not a separate model alias, determines the dialect.
+            route = eda_litellm_route(settings)
+        except Exception:
+            route = None
+        if route is None:
+            return _local_svg_plan(prompt, document), "local"
+        route_kwargs, route_mode, supports_schema = route
+        try:
+            from litellm import completion
+            kwargs: dict[str, Any] = {
+                **route_kwargs,
+                "messages": messages,
+            }
+            if supports_schema:
+                kwargs["response_format"] = {"type": "json_schema", "json_schema": {"name": "svg_change", "strict": True, "schema": schema}}
+            response = completion(**kwargs)
+            content = response.choices[0].message.content
+            if isinstance(content, list):
+                content = "".join(part.get("text", "") if isinstance(part, dict) else str(part) for part in content)
+            candidate = SvgChangeDocument.model_validate_json(str(content))
+        except Exception as exc:
+            try:
+                return _local_svg_plan(prompt, document), f"local-fallback:{route_mode}:{type(exc).__name__}"
+            except SvgDslError:
+                raise SvgDslError("LLM response does not conform to the strict SVG change schema") from exc
     if candidate.source != document.source or len(candidate.operations) != 1:
         raise SvgDslError("LLM selected an invalid SVG source or more than one operation")
     allowed = {item.target for item in document.elements}

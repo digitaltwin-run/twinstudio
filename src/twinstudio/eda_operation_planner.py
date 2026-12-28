@@ -13,7 +13,7 @@ from typing import Any, Literal
 
 from pydantic import Field, model_validator
 
-from twinstudio.kicad_dsl import DslModel, KicadDslError, eda_litellm_route
+from twinstudio.kicad_dsl import DslModel, KicadDslError, eda_litellm_route, subllm_complete_text
 
 logger = logging.getLogger(__name__)
 
@@ -112,6 +112,74 @@ def propose_eda_operation(
     )
     if len(encoded.encode("utf-8")) > 240_000:
         raise KicadDslError("EDA operation planning context exceeds 240000 bytes")
+    schema = EdaOperationProposal.model_json_schema()
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "You are a read-only EDA operation planner. Select exactly one operation "
+                "from the supplied implemented vocabulary only when it can materially "
+                "satisfy the user's request. Never execute, approve, promote, or invent an "
+                "operation. Do not include an approved field. Do not invent coordinates; "
+                "omit optional input when the user did not supply it. Integers in at_um are "
+                "micrometres and JSON floating-point values are forbidden. If no advertised "
+                "operation fits, return decision=unsupported. State partial coverage and "
+                "unperformed placement search in limitations. Permission to move components "
+                "does not itself make movement mandatory. Prefer the advertised operation "
+                "that covers the explicit objectives most completely. When the user permits "
+                "placement and an advertised placement-plus-routing operation can improve the "
+                "requested routing metrics, select it; otherwise disclose the missing search. "
+                "Return one JSON object only."
+            ),
+        },
+        {
+            "role": "user",
+            "content": json.dumps(
+                {
+                    "prompt": prompt,
+                    "source": source,
+                    "implemented_operations": operations,
+                    "project_context": project_context,
+                    "output_schema": schema,
+                },
+                ensure_ascii=False,
+                sort_keys=True,
+                allow_nan=False,
+            ),
+        },
+    ]
+
+    def _validate(content: str, *, finish_reason: str = "unknown", reasoning_chars: int = 0) -> EdaOperationProposal:
+        if not content.strip():
+            raise ValueError(
+                "LLM-EMPTY-RESPONSE-001: provider returned an empty completion "
+                f"(finish_reason={finish_reason}, reasoning_chars={reasoning_chars})"
+            )
+        proposal = _parse_proposal(
+            content,
+            sole_operation=next(iter(operation_ids)) if len(operation_ids) == 1 else None,
+        )
+        if proposal.decision == "propose" and proposal.operation not in operation_ids:
+            raise ValueError(f"operation is outside the advertised vocabulary: {proposal.operation}")
+        if "approved" in proposal.input:
+            raise ValueError("model input cannot grant human approval")
+        if _contains_float(proposal.input):
+            raise ValueError("operation input contains a forbidden JSON float")
+        return proposal
+
+    if getattr(settings, "subllm_enabled", False):
+        try:
+            subllm_result = subllm_complete_text(
+                settings, settings.subllm_function, messages, timeout_seconds=45.0
+            )
+            if subllm_result is not None:
+                content, mode = subllm_result
+                return _validate(content), mode
+        except Exception as exc:
+            raise KicadDslError(
+                f"EDA LLM operation proposal was rejected: {type(exc).__name__}: {exc}"
+            ) from exc
+
     try:
         routes = _routes(settings)
     except Exception as exc:
@@ -122,7 +190,6 @@ def propose_eda_operation(
         raise KicadDslError("EDA LLM operation route is not configured")
 
     failures: list[Exception] = []
-    schema = EdaOperationProposal.model_json_schema()
     for route_kwargs, mode, supports_response_schema in routes:
         try:
             from litellm import completion
@@ -140,41 +207,7 @@ def propose_eda_operation(
                 # The planner translates intent into a closed operation enum;
                 # creative sampling only makes repeated review attempts drift.
                 "temperature": 0,
-                "messages": [
-                    {
-                        "role": "system",
-                        "content": (
-                            "You are a read-only EDA operation planner. Select exactly one operation "
-                            "from the supplied implemented vocabulary only when it can materially "
-                            "satisfy the user's request. Never execute, approve, promote, or invent an "
-                            "operation. Do not include an approved field. Do not invent coordinates; "
-                            "omit optional input when the user did not supply it. Integers in at_um are "
-                            "micrometres and JSON floating-point values are forbidden. If no advertised "
-                            "operation fits, return decision=unsupported. State partial coverage and "
-                            "unperformed placement search in limitations. Permission to move components "
-                            "does not itself make movement mandatory. Prefer the advertised operation "
-                            "that covers the explicit objectives most completely. When the user permits "
-                            "placement and an advertised placement-plus-routing operation can improve the "
-                            "requested routing metrics, select it; otherwise disclose the missing search. "
-                            "Return one JSON object only."
-                        ),
-                    },
-                    {
-                        "role": "user",
-                        "content": json.dumps(
-                            {
-                                "prompt": prompt,
-                                "source": source,
-                                "implemented_operations": operations,
-                                "project_context": project_context,
-                                "output_schema": schema,
-                            },
-                            ensure_ascii=False,
-                            sort_keys=True,
-                            allow_nan=False,
-                        ),
-                    },
-                ],
+                "messages": messages,
             }
             if supports_response_schema:
                 kwargs["response_format"] = {
@@ -192,23 +225,13 @@ def propose_eda_operation(
                     part.get("text", "") if isinstance(part, dict) else str(part)
                     for part in content
                 )
-            if not str(content or "").strip():
-                finish_reason = str(getattr(response.choices[0], "finish_reason", "unknown"))
-                reasoning = getattr(response.choices[0].message, "reasoning_content", None)
-                raise ValueError(
-                    "LLM-EMPTY-RESPONSE-001: provider returned an empty completion "
-                    f"(finish_reason={finish_reason}, reasoning_chars={len(reasoning or '')})"
-                )
-            proposal = _parse_proposal(
-                content,
-                sole_operation=next(iter(operation_ids)) if len(operation_ids) == 1 else None,
+            finish_reason = str(getattr(response.choices[0], "finish_reason", "unknown"))
+            reasoning = getattr(response.choices[0].message, "reasoning_content", None)
+            proposal = _validate(
+                str(content or ""),
+                finish_reason=finish_reason,
+                reasoning_chars=len(reasoning or ""),
             )
-            if proposal.decision == "propose" and proposal.operation not in operation_ids:
-                raise ValueError(f"operation is outside the advertised vocabulary: {proposal.operation}")
-            if "approved" in proposal.input:
-                raise ValueError("model input cannot grant human approval")
-            if _contains_float(proposal.input):
-                raise ValueError("operation input contains a forbidden JSON float")
             return proposal, mode
         except Exception as exc:
             failures.append(exc)

@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from twinstudio.kicad_dsl import DslModel, EdaDocument, EdaSource, eda_litellm_route
+from twinstudio.kicad_dsl import DslModel, EdaDocument, EdaSource, eda_litellm_route, subllm_complete_text
 
 
 class FirmwareSource(DslModel):
@@ -154,6 +154,37 @@ def audit_firmware(
     if not review_with_llm:
         return report.model_copy(update={"review": _local_review(report)})
     function = getattr(settings, "subllm_audit_function", "eda-firmware-audit")
+    schema = FirmwareAuditReview.model_json_schema()
+    messages = [
+        {
+            "role": "system",
+            "content": (
+                "Review a deterministic firmware-to-schematic GPIO audit. Return one JSON object only. "
+                "Do not claim that an unlabeled wire is connected. Treat every stated limitation as binding. "
+                "Do not propose or execute a KiCad edit."
+            ),
+        },
+        {
+            "role": "user",
+            "content": json.dumps(
+                {"prompt": prompt, "static_audit": report.model_dump(mode="json"), "output_schema": schema},
+                ensure_ascii=False,
+            ),
+        },
+    ]
+    if getattr(settings, "subllm_enabled", False):
+        try:
+            subllm_result = subllm_complete_text(
+                settings, function, messages, timeout_seconds=30.0
+            )
+            if subllm_result is not None:
+                content, route_mode = subllm_result
+                review = FirmwareAuditReview.model_validate_json(content)
+                return report.model_copy(update={"mode": route_mode, "review": review})
+        except Exception as exc:
+            return report.model_copy(
+                update={"mode": f"local-fallback:subllm:{type(exc).__name__}", "review": _local_review(report)}
+            )
     try:
         resolved = eda_litellm_route(settings, function)
     except Exception as exc:
@@ -166,26 +197,9 @@ def audit_firmware(
     try:
         from litellm import completion
 
-        schema = FirmwareAuditReview.model_json_schema()
         kwargs: dict[str, Any] = {
             **route_kwargs,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": (
-                        "Review a deterministic firmware-to-schematic GPIO audit. Return one JSON object only. "
-                        "Do not claim that an unlabeled wire is connected. Treat every stated limitation as binding. "
-                        "Do not propose or execute a KiCad edit."
-                    ),
-                },
-                {
-                    "role": "user",
-                    "content": json.dumps(
-                        {"prompt": prompt, "static_audit": report.model_dump(mode="json"), "output_schema": schema},
-                        ensure_ascii=False,
-                    ),
-                },
-            ],
+            "messages": messages,
         }
         if supports_response_schema:
             kwargs["response_format"] = {

@@ -9,7 +9,7 @@ from typing import Any, Literal
 
 from pydantic import Field
 
-from twinstudio.kicad_dsl import DslModel, KicadDslError, eda_litellm_route
+from twinstudio.kicad_dsl import DslModel, KicadDslError, eda_litellm_route, subllm_complete_text
 
 logger = logging.getLogger(__name__)
 
@@ -136,6 +136,32 @@ def review_artifact_group(
             path=relative, sha256=hashlib.sha256(raw).hexdigest(), size=len(raw), included=included, note=note,
         ))
     fallback = _local_review(group, prompt, files)
+    schema = ArtifactGroupReview.model_json_schema()
+    messages = [
+        {"role": "system", "content": (
+            "Review only the supplied project artifact group. Return one JSON object matching the schema. "
+            "Do not claim that code was edited, do not execute commands, and clearly separate evidence from suggestions."
+        )},
+        {"role": "user", "content": json.dumps({
+            "group": group, "prompt": prompt, "files": [item.model_dump(mode="json") for item in files],
+            "source_context": context, "output_schema": schema,
+        }, ensure_ascii=False)},
+    ]
+    if getattr(settings, "subllm_enabled", False):
+        function = getattr(settings, "subllm_audit_function", "eda-firmware-audit")
+        try:
+            subllm_result = subllm_complete_text(
+                settings, function, messages, timeout_seconds=45.0
+            )
+            if subllm_result is not None:
+                content, mode = subllm_result
+                if not content.strip():
+                    raise ValueError("LLM-EMPTY-RESPONSE-001: provider returned an empty completion")
+                review = _parse_review_response(content)
+                return review.model_copy(update={"group": group, "prompt": prompt, "files": files, "mode": mode})
+        except Exception as exc:
+            logger.warning("artifact-group review via subllm.complete rejected: %s", exc)
+            return fallback.model_copy(update={"mode": f"local-fallback:{type(exc).__name__}"})
     try:
         routes = _llm_routes(settings)
     except Exception as exc:
@@ -148,22 +174,12 @@ def review_artifact_group(
         try:
             from litellm import completion
 
-            schema = ArtifactGroupReview.model_json_schema()
             kwargs: dict[str, Any] = {
                 **route_kwargs,
                 "timeout": 45,
                 "num_retries": 0,
                 "max_tokens": 1_200,
-                "messages": [
-                    {"role": "system", "content": (
-                        "Review only the supplied project artifact group. Return one JSON object matching the schema. "
-                        "Do not claim that code was edited, do not execute commands, and clearly separate evidence from suggestions."
-                    )},
-                    {"role": "user", "content": json.dumps({
-                        "group": group, "prompt": prompt, "files": [item.model_dump(mode="json") for item in files],
-                        "source_context": context, "output_schema": schema,
-                    }, ensure_ascii=False)},
-                ],
+                "messages": messages,
             }
             if supports_response_schema:
                 kwargs["response_format"] = {

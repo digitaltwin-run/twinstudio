@@ -1536,6 +1536,46 @@ def eda_litellm_route(
     return None
 
 
+def subllm_complete_text(
+    settings: Any,
+    function: str | None,
+    messages: list[dict[str, Any]],
+    *,
+    timeout_seconds: float = 30.0,
+    mode_prefix: str = "subllm",
+) -> tuple[str, str] | None:
+    """Call ``subllm.complete`` across all transports when enabled and exposed.
+
+    Returns ``None`` when SubLLM is disabled or the ``subllm`` module does not
+    expose ``complete`` (preserving legacy ``available_routes`` /
+    ``eda_litellm_route`` callers).  Omits ``provider_order`` and
+    ``generation_limits`` so operator policy and non-OpenAI transports work.
+    """
+    if not getattr(settings, "subllm_enabled", False):
+        return None
+    import subllm as subllm_mod
+
+    complete_fn = getattr(subllm_mod, "complete", None)
+    if not callable(complete_fn):
+        return None
+    response = complete_fn(
+        settings.subllm_application,
+        function or settings.subllm_function,
+        messages,
+        timeout_seconds=timeout_seconds,
+    )
+    provider = getattr(response, "provider", "")
+    model = getattr(response, "model", "")
+    route_mode = f"{mode_prefix}:{provider}/{model}" if (provider or model) else mode_prefix
+    content = getattr(response, "content", "")
+    if isinstance(content, list):
+        content = "".join(
+            part.get("text", "") if isinstance(part, dict) else str(part)
+            for part in content
+        )
+    return str(content or ""), route_mode
+
+
 def _canonicalize_llm_targets(
     candidate: EdaChangeDocument, document: EdaDocument
 ) -> tuple[EdaChangeDocument, bool]:
